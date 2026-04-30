@@ -1,0 +1,16 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/qwen/:path*",
+      "destination": "https://afapikeypython.azurewebsites.net/api/qwen/:path*"
+    },
+    {
+      "source": "/api/gemini/:path*",
+      "destination": "https://afapikeypython.azurewebsites.net/api/gemini/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}

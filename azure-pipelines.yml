@@ -1,0 +1,204 @@
+name: frontend-prod-ci-$(Date:yyyyMMdd)$(Rev:.r)
+
+trigger:
+  branches:
+    include:
+      - production
+
+pr:
+  branches:
+    include:
+      - production
+
+variables:
+  - group: RingoTasks Variable
+  - name: NODE_VERSION
+    value: "20.x"
+  - name: AGENT_POOL
+    value: "Default"
+  - name: NPM_CACHE_DIR
+    value: $(Pipeline.Workspace)/.npm
+  - name: ENABLE_VERCEL_DEPLOY_PROD
+    value: "true"
+
+stages:
+  - stage: prod
+    displayName: Prod
+    jobs:
+      - job: ci_prod
+        displayName: CI Prod
+        pool:
+          name: $(AGENT_POOL)
+        steps:
+          - task: NodeTool@0
+            displayName: Use Node.js $(NODE_VERSION)
+            inputs:
+              versionSpec: $(NODE_VERSION)
+
+          - task: Cache@2
+            displayName: Restore npm cache
+            inputs:
+              key: 'npm | "$(Agent.OS)" | package-lock.json'
+              restoreKeys: |
+                npm | "$(Agent.OS)"
+              path: $(NPM_CACHE_DIR)
+
+          - script: npm ci --cache "$(NPM_CACHE_DIR)" --prefer-offline
+            displayName: Install dependencies
+
+          - script: npm run lint
+            displayName: Lint
+
+          - script: npm run build
+            displayName: Build production assets
+
+          - task: PowerShell@2
+            displayName: Verify deployment inputs
+            inputs:
+              targetType: inline
+              script: |
+                if (!(Test-Path "dist/index.html")) {
+                  throw "Missing dist/index.html"
+                }
+
+                if (!(Test-Path "dist/_redirects")) {
+                  throw "Missing dist/_redirects"
+                }
+
+                if (!(Test-Path "vercel.json")) {
+                  throw "Missing vercel.json"
+                }
+
+          - task: PublishBuildArtifacts@1
+            displayName: Publish dist artifact
+            inputs:
+              PathtoPublish: dist
+              ArtifactName: frontend-dist-prod
+              publishLocation: Container
+
+  - stage: vercel_prod
+    displayName: Deploy Prod to Vercel
+    dependsOn: prod
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/production'), eq(variables['ENABLE_VERCEL_DEPLOY_PROD'], 'true'))
+    jobs:
+      - job: deploy_vercel_prod
+        displayName: Deploy Vercel Prod
+        pool:
+          name: $(AGENT_POOL)
+        steps:
+          - checkout: self
+
+          - task: NodeTool@0
+            displayName: Use Node.js $(NODE_VERSION)
+            inputs:
+              versionSpec: $(NODE_VERSION)
+
+          - script: npm ci
+            displayName: Install dependencies
+
+          - task: PowerShell@2
+            displayName: Build and deploy to Vercel (production)
+            inputs:
+              targetType: inline
+              script: |
+                $ErrorActionPreference = "Stop"
+
+                function Test-UnresolvedMacro([string]$value) {
+                  if ([string]::IsNullOrWhiteSpace($value)) {
+                    return $false
+                  }
+
+                  return $value -match '^\$\([A-Za-z0-9_.-]+\)$'
+                }
+
+                function Normalize-Secret([string]$value) {
+                  if ([string]::IsNullOrWhiteSpace($value)) {
+                    return $null
+                  }
+
+                  $normalized = $value.Trim()
+                  if ($normalized.Length -ge 2) {
+                    $wrappedInDoubleQuotes = $normalized.StartsWith('"') -and $normalized.EndsWith('"')
+                    $wrappedInSingleQuotes = $normalized.StartsWith("'") -and $normalized.EndsWith("'")
+                    if ($wrappedInDoubleQuotes -or $wrappedInSingleQuotes) {
+                      $normalized = $normalized.Substring(1, $normalized.Length - 2).Trim()
+                    }
+                  }
+
+                  return $normalized
+                }
+
+                function Resolve-FirstValid([string[]]$candidates) {
+                  foreach ($candidate in $candidates) {
+                    $value = Normalize-Secret([string]$candidate)
+                    if (-not [string]::IsNullOrWhiteSpace($value) -and -not (Test-UnresolvedMacro $value)) {
+                      return $value
+                    }
+                  }
+
+                  return $null
+                }
+
+                $vercelToken = Resolve-FirstValid @(
+                  $env:VERCEL_TOKEN,
+                  $env:VERCEL_TOKEN_PROD,
+                  [Environment]::GetEnvironmentVariable("VERCEL_TOKEN", "Machine"),
+                  [Environment]::GetEnvironmentVariable("VERCEL_TOKEN", "User")
+                )
+
+                $vercelOrgId = Resolve-FirstValid @(
+                  $env:VERCEL_ORG_ID,
+                  $env:VERCEL_ORG_ID_PROD,
+                  [Environment]::GetEnvironmentVariable("VERCEL_ORG_ID", "Machine"),
+                  [Environment]::GetEnvironmentVariable("VERCEL_ORG_ID", "User")
+                )
+
+                $vercelProjectId = Resolve-FirstValid @(
+                  $env:VERCEL_PROJECT_ID,
+                  $env:VERCEL_PROJECT_ID_PROD,
+                  [Environment]::GetEnvironmentVariable("VERCEL_PROJECT_ID", "Machine"),
+                  [Environment]::GetEnvironmentVariable("VERCEL_PROJECT_ID", "User")
+                )
+
+                $missing = @()
+                if ([string]::IsNullOrWhiteSpace($vercelToken)) {
+                  $missing += "VERCEL_TOKEN (or VERCEL_TOKEN_PROD)"
+                }
+
+                if ([string]::IsNullOrWhiteSpace($vercelOrgId)) {
+                  $missing += "VERCEL_ORG_ID (or VERCEL_ORG_ID_PROD)"
+                }
+
+                if ([string]::IsNullOrWhiteSpace($vercelProjectId)) {
+                  $missing += "VERCEL_PROJECT_ID (or VERCEL_PROJECT_ID_PROD)"
+                }
+
+                if ($missing.Count -gt 0) {
+                  $joined = [string]::Join(', ', $missing)
+                  throw "Missing or unresolved Vercel variables: $joined. Set them in Azure Pipeline Variables or agent environment variables."
+                }
+
+                if (-not $vercelToken.StartsWith("vcp_")) {
+                  throw "VERCEL_TOKEN format looks invalid. Regenerate a new Vercel token (it should start with 'vcp_'), then update Azure Pipeline variable and rerun."
+                }
+
+                Write-Host "Resolved Vercel credentials (token length: $($vercelToken.Length)). Starting production deploy..."
+
+                npx --yes vercel whoami --token "$vercelToken"
+
+                if (Test-Path ".vercel/output") {
+                  Remove-Item ".vercel/output" -Recurse -Force
+                }
+
+                npx --yes vercel pull --yes --environment=production --token "$vercelToken"
+                npx --yes vercel build --prod --token "$vercelToken"
+
+                $deployUrl = npx --yes vercel deploy --prebuilt --prod --token "$vercelToken"
+                Write-Host "Vercel deploy URL: $deployUrl"
+            env:
+              VERCEL_TOKEN: $(VERCEL_TOKEN)
+              VERCEL_TOKEN_PROD: $(VERCEL_TOKEN_PROD)
+              VERCEL_ORG_ID: $(VERCEL_ORG_ID)
+              VERCEL_ORG_ID_PROD: $(VERCEL_ORG_ID_PROD)
+              VERCEL_PROJECT_ID: $(VERCEL_PROJECT_ID)
+              VERCEL_PROJECT_ID_PROD: $(VERCEL_PROJECT_ID_PROD)

@@ -1,0 +1,3 @@
+/api/qwen/* https://afapikeypython.azurewebsites.net/api/qwen/:splat 200
+/api/gemini/* https://afapikeypython.azurewebsites.net/api/gemini/:splat 200
+/* /index.html 200
