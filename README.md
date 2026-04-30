@@ -66,12 +66,6 @@ Saat development, request berikut akan diproxy oleh `vite.config.ts` ke backend 
 /api/gemini/*
 ```
 
-Target backend saat ini:
-
-```text
-*
-*```
-
 ## Environment Variable
 
 Secara default, aplikasi menggunakan relative URL seperti `/api/qwen/ask`, sehingga untuk development lokal tidak wajib membuat file `.env`.
