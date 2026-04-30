@@ -34,11 +34,9 @@ function MarkdownContent({ text }: { text: string }) {
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
       components={{
-        // Paragraf — spacing natural
         p: ({ children }) => (
           <p className="leading-relaxed mb-3 last:mb-0">{children}</p>
         ),
-        // Heading
         h1: ({ children }) => (
           <h1 className="text-base font-semibold text-slate-900 mt-4 mb-2 first:mt-0">{children}</h1>
         ),
@@ -48,14 +46,12 @@ function MarkdownContent({ text }: { text: string }) {
         h3: ({ children }) => (
           <h3 className="text-sm font-semibold text-slate-800 mt-3 mb-1 first:mt-0">{children}</h3>
         ),
-        // Bold & italic
         strong: ({ children }) => (
           <strong className="font-semibold text-slate-900">{children}</strong>
         ),
         em: ({ children }) => (
           <em className="italic text-slate-700">{children}</em>
         ),
-        // List — indentasi bersih
         ul: ({ children }) => (
           <ul className="my-2 space-y-1 pl-1">{children}</ul>
         ),
@@ -68,7 +64,7 @@ function MarkdownContent({ text }: { text: string }) {
             <span>{children}</span>
           </li>
         ),
-        // Code inline
+
         code: ({ inline, children }: { inline?: boolean; children?: React.ReactNode }) =>
           inline ? (
             <code className="bg-slate-100 text-violet-700 text-xs font-mono px-1.5 py-0.5 rounded">
@@ -80,13 +76,13 @@ function MarkdownContent({ text }: { text: string }) {
             </code>
           ),
         pre: ({ children }) => <>{children}</>,
-        // Blockquote
+
         blockquote: ({ children }) => (
           <blockquote className="border-l-2 border-violet-300 pl-3 my-2 text-slate-500 italic">
             {children}
           </blockquote>
         ),
-        // Horizontal rule
+
         hr: () => <hr className="my-3 border-slate-200" />,
       }}
     >

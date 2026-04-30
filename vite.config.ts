@@ -7,12 +7,12 @@ export default defineConfig({
   server: {
     proxy: {
       '/api/qwen': {
-        target: 'https://afapikeypython.azurewebsites.net',
+        target: '',
         changeOrigin: true,
         secure: true,
       },
       '/api/gemini': {
-        target: 'https://afapikeypython.azurewebsites.net',
+        target: '',
         changeOrigin: true,
         secure: true,
       },

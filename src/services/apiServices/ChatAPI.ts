@@ -60,7 +60,7 @@ const createChatApiError = (error: unknown): ChatApiError => {
           "Request timeout — model sedang sibuk. Coba lagi atau pilih model lain.",
           undefined,
           undefined,
-          true // retryable
+          true 
         );
       }
 
@@ -86,7 +86,7 @@ const createChatApiError = (error: unknown): ChatApiError => {
         backendMessage ?? `Server error (${status}). Mencoba ulang...`,
         status,
         undefined,
-        true // server error biasanya retryable
+        true 
       );
     }
 
